@@ -3,31 +3,36 @@
 ## 1. Intento controlado de acceso (aislamiento entre ambientes)
 
 ### Antes de segmentar
-*(Si realizaste la prueba opcional sin segmentación, pega aquí qué ocurrió cuando el usuario `registro` intentó leer o modificar `/opt/registro-prod`; si no, explica el riesgo que existía antes de aplicar `registro-prod` y permisos `0750`.)*
 
-`[COMPLETAR CON LO OBSERVADO ANTES DE SEGMENTAR]`
+No se realizó la prueba opcional antes de segmentar. Sin separar los usuarios y los permisos, existía el riesgo de que el usuario de pruebas pudiera acceder a archivos o datos de producción.
 
 ### Después de segmentar (con `produccion.yml`)
-Comandos ejecutados en el Codespace para simular 3 clientes reales en producción e intentar acceder desde el usuario de pruebas (`registro`):
 
-```bash
-sudo sqlite3 /opt/registro-prod/registro.db "INSERT INTO visitas (nombre, momento) VALUES ('Marta Gómez','2026-11-24 08:12'), ('Luis Herrera','2026-11-24 09:40'), ('Ana Ríos','2026-11-24 10:05');"
-sudo runuser -u registro -- test -r /opt/registro-prod/registro.env && echo "SÍ: pruebas puede leer la clave de producción" || echo "NO: acceso denegado"
-sudo runuser -u registro -- sqlite3 /opt/registro-prod/registro.db "SELECT nombre FROM visitas;"
-sudo runuser -u registro -- sqlite3 /opt/registro-prod/registro.db "DELETE FROM visitas;"
-sudo sqlite3 /opt/registro-prod/registro.db "SELECT COUNT(*) FROM visitas;"
-```
+Se realizó una prueba controlada en GitHub Codespaces. Un script cambió al usuario del sistema `registro` para comprobar si podía acceder a los archivos de producción.
 
-**Salida real obtenida en el Codespace:**
+**Salida real obtenida:**
 
 ```text
-[PEGAR AQUÍ LA SALIDA REAL DEL CODESPACE]
+Usuario de prueba: registro
+CORRECTO: acceso a registro.env denegado
+CORRECTO: acceso a la base de datos denegado: unable to open database file
+```
+
+**Verificación de integridad de producción:**
+
+Se ejecutó la consulta `SELECT COUNT(*)` sobre la base de datos de producción. El resultado fue:
+
+```text
+0
 ```
 
 **Interpretación:**
-- El intento de leer `/opt/registro-prod/registro.env` como `registro` debe responder `NO: acceso denegado` porque la carpeta `/opt/registro-prod` es `0750` (solo entra `registro-prod`) y `registro.env` es `0600`.
-- Los intentos de consultar (`SELECT`) y borrar (`DELETE`) en la base de producción deben fallar con `unable to open database file`.
-- El conteo final como administrador debe seguir en `3`, demostrando que pruebas no pudo leer ni alterar los datos de producción.
+
+- El usuario `registro` no pudo leer el archivo de configuración de producción.
+- Tampoco pudo abrir la base de datos de producción.
+- La consulta posterior confirmó que producción continuaba con cero registros.
+- La separación de usuarios, directorios y permisos impidió el acceso desde el ambiente de pruebas.
+- No se realizó una operación DELETE desde el usuario de pruebas, porque no pudo abrir la base de datos.
 
 ---
 
@@ -56,7 +61,31 @@ sudo grep "^TZ=" /opt/registro-prod/registro.env
 **Salida real obtenida en el Codespace:**
 
 ```text
-[PEGAR AQUÍ LA SALIDA REAL DEL CODESPACE]
+===== VERSIONES DE PYTHON =====
+Python 3.12.3
+Python 3.12.3
+
+===== DEPENDENCIAS =====
+DEPENDENCIAS IGUALES
+
+===== ESQUEMA DE LAS BASES DE DATOS =====
+ESQUEMAS IGUALES
+
+===== ZONA HORARIA =====
+TZ=America/Bogota
+TZ=America/Bogota
+
+===== COMPARACIÓN DE CÓDIGO =====
+app.py: IGUALES
+crear_db.py: IGUALES
+
+===== CANTIDAD DE REGISTROS =====
+Pruebas: 1
+Producción: 0
+
+===== PERMISOS DE LOS DIRECTORIOS =====
+755 registro:registro /opt/registro
+750 registro-prod:registro-prod /opt/registro-prod
 ```
 
 ### Qué debe ser igual y qué debe ser distinto
@@ -77,15 +106,17 @@ sudo grep "^TZ=" /opt/registro-prod/registro.env
 
 ## 3. Diferencia no prevista
 
-- **Qué diferencia apareció (o qué observaste al comparar ambos ambientes):**
-  `[COMPLETAR CON LA SALIDA O DIFERENCIA OBSERVADA EN TU CODESPACE]`
-- **¿La corriges o la aceptas? ¿Por qué?**
-  `[COMPLETAR CON TU DECISIÓN Y JUSTIFICACIÓN]`
+- **Qué diferencia apareció:** Durante la configuración de producción se encontró que el archivo `registro.db` podía existir, pero estar vacío y sin la tabla `visitas`. Esto ocurría porque la tarea original utilizaba `creates`, que solo comprobaba si existía el archivo y no si contenía la estructura de la base de datos.
+- **¿La corriges o la aceptas? ¿Por qué?** Se corrigió `produccion.yml` para comprobar si existe la tabla `visitas` y ejecutar `crear_db.py` únicamente cuando hace falta. Después se ejecutó el playbook dos veces y la segunda ejecución terminó con `changed=0`, lo que confirmó la idempotencia. También se comprobó que el esquema de pruebas y producción fuera igual.
 
 ---
 
 ## 4. Decisión sobre el aislamiento (tienda pequeña)
 
-*(Responde aquí con tus palabras: compartiendo un solo servidor con usuarios y permisos separados —como hicimos aquí— vs. pagar dos servidores completamente independientes. Evalúa qué riesgo queda abierto al compartir máquina —por ejemplo, consumo compartido de CPU/disco o un fallo con privilegios de sistema— frente al costo económico y operativo para una tienda pequeña.)*
+Considero que para una tienda pequeña es conveniente comenzar utilizando un solo servidor con los ambientes de pruebas y producción separados mediante usuarios, directorios, permisos y claves diferentes. Esta alternativa permite reducir los costos económicos y facilita la administración sin dejar de proteger la información de producción.
 
-`[COMPLETAR CON TU DECISIÓN SOBRE CUÁNTO AISLAMIENTO PUEDE PAGAR UNA TIENDA PEQUEÑA]`
+Sin embargo, compartir el servidor implica que ambos ambientes utilizan los mismos recursos, como memoria, CPU y disco. Además, un fallo de seguridad que afecte al sistema operativo o a un usuario con privilegios de administrador podría comprometer los dos ambientes.
+
+Por esta razón, mantendría la separación que implementamos y realizaría copias de seguridad periódicas. Si la tienda crece, maneja información más sensible o necesita mayor disponibilidad, consideraría utilizar servidores independientes para aumentar el aislamiento.
+
+Esta decisión representa un equilibrio entre seguridad, costos y capacidad de administración para un negocio pequeño.

@@ -104,12 +104,18 @@
         owner: registro-prod
         group: registro-prod
 
-    - name: Existe la base de datos vacía de producción (sin datos de prueba)
+    - name: Comprueba si existe la tabla visitas en producción
+      ansible.builtin.command:
+        cmd: sqlite3 /opt/registro-prod/registro.db "SELECT name FROM sqlite_master WHERE type='table' AND name='visitas';"
+      register: tabla_visitas_prod
+      changed_when: false
+
+    - name: Crea la estructura de la base de datos de producción si hace falta
       ansible.builtin.command:
         cmd: /opt/registro-prod/.venv/bin/python /opt/registro-prod/crear_db.py
-        creates: /opt/registro-prod/registro.db
       environment:
         REGISTRO_DB: /opt/registro-prod/registro.db
+      when: tabla_visitas_prod.stdout | trim != "visitas"
 
     - name: La base de datos pertenece al usuario registro-prod
       ansible.builtin.file:
