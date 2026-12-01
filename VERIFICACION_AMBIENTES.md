@@ -39,11 +39,11 @@ Comandos ejecutados en el Codespace para comparar ambos ambientes:
 
 ```bash
 echo "== Versiones de Python"
-/opt/registro/.venv/bin/python --version
-/opt/registro-prod/.venv/bin/python --version
+sudo /opt/registro/.venv/bin/python --version
+sudo /opt/registro-prod/.venv/bin/python --version
 
 echo "== Diferencias en dependencias (pip freeze)"
-diff <(/opt/registro/.venv/bin/python -m pip freeze | sort) <(/opt/registro-prod/.venv/bin/python -m pip freeze | sort) && echo "IGUALES"
+diff <(sudo /opt/registro/.venv/bin/python -m pip freeze | sort) <(sudo /opt/registro-prod/.venv/bin/python -m pip freeze | sort) && echo "IGUALES"
 
 echo "== Diferencias en esquema SQLite"
 diff <(sudo sqlite3 /opt/registro/registro.db ".schema") <(sudo sqlite3 /opt/registro-prod/registro.db ".schema") && echo "IGUALES"

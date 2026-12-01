@@ -75,11 +75,19 @@
         mode: "0600"
       no_log: true
 
-    - name: Existe el ambiente virtual con las dependencias de la aplicación
-      ansible.builtin.pip:
-        requirements: /opt/registro/requirements.txt
-        virtualenv: /opt/registro/.venv
-        virtualenv_command: python3 -m venv
+    - name: Existe el ambiente virtual de Python
+      ansible.builtin.command:
+        cmd: /usr/bin/python3 -m venv --copies /opt/registro/.venv
+      args:
+        creates: /opt/registro/.venv/bin/python
+
+    - name: Están instaladas las dependencias de la aplicación
+      ansible.builtin.command:
+        cmd: /opt/registro/.venv/bin/pip install -r /opt/registro/requirements.txt
+      register: instalacion_dependencias
+      changed_when: >
+        'Successfully installed' in instalacion_dependencias.stdout
+        or 'Attempting uninstall' in instalacion_dependencias.stdout
 
     - name: El ambiente virtual pertenece al usuario registro
       ansible.builtin.file:

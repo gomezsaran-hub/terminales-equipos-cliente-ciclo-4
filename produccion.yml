@@ -82,11 +82,19 @@
         mode: "0600"
       no_log: true
 
-    - name: Existe el ambiente virtual de producción con las dependencias
-      ansible.builtin.pip:
-        requirements: /opt/registro-prod/requirements.txt
-        virtualenv: /opt/registro-prod/.venv
-        virtualenv_command: python3 -m venv
+    - name: Existe el ambiente virtual de producción
+      ansible.builtin.command:
+        cmd: /usr/bin/python3 -m venv --copies /opt/registro-prod/.venv
+      args:
+        creates: /opt/registro-prod/.venv/bin/python
+
+    - name: Están instaladas las dependencias en producción
+      ansible.builtin.command:
+        cmd: /opt/registro-prod/.venv/bin/pip install -r /opt/registro-prod/requirements.txt
+      register: instalacion_dependencias_prod
+      changed_when: >
+        'Successfully installed' in instalacion_dependencias_prod.stdout
+        or 'Attempting uninstall' in instalacion_dependencias_prod.stdout
 
     - name: El ambiente virtual de producción pertenece a registro-prod
       ansible.builtin.file:
