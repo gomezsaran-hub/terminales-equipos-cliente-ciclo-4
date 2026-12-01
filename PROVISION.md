@@ -48,24 +48,23 @@ cat de registro.env sin sudo: Permission denied
 
 Rotación con read -s: changed=1
 
-### Verificación final — `provisionar.yml` completo (con `.venv` y `registro.db`)
+### Verificación final — `provisionar.yml` completo
 
 - **1.ª corrida (`ansible-playbook provisionar.yml`):**
-  `[PEGAR AQUÍ EL PLAY RECAP REAL DEL CODESPACE]`
+  `ok=16 changed=0 unreachable=0 failed=0 skipped=1 rescued=0 ignored=0`
 - **2.ª corrida (`ansible-playbook provisionar.yml`):**
-  `[PEGAR AQUÍ EL PLAY RECAP REAL DEL CODESPACE — debe mostrar changed=0 failed=0]`
+  `ok=16 changed=0 unreachable=0 failed=0 skipped=1 rescued=0 ignored=0`
 - **Sin `REGISTRO_CLAVE` (`env -u REGISTRO_CLAVE ansible-playbook provisionar.yml`):**
-  `[COMPLETAR CON LO OBSERVADO EN CODESPACE]`
+  La ejecución se detuvo en la tarea de validación de la clave. Resultado: `changed=0 failed=1`. La prueba confirmó que el playbook no continúa cuando falta el secreto.
 
 ### Verificación final — `produccion.yml` (ambiente segmentado)
 
 - **1.ª corrida (`ansible-playbook produccion.yml`):**
-  `[PEGAR AQUÍ EL PLAY RECAP REAL DEL CODESPACE]`
+  `ok=14 changed=0 unreachable=0 failed=0 skipped=1 rescued=0 ignored=0`
 - **2.ª corrida (`ansible-playbook produccion.yml`):**
-  `[PEGAR AQUÍ EL PLAY RECAP REAL DEL CODESPACE — debe mostrar changed=0 failed=0]`
+  `ok=14 changed=0 unreachable=0 failed=0 skipped=1 rescued=0 ignored=0`
 - **Con clave repetida (`REGISTRO_CLAVE_PROD="$REGISTRO_CLAVE" ansible-playbook produccion.yml`):**
-  `[COMPLETAR CON LO OBSERVADO EN CODESPACE — debe detenerse en el assert]`
-
+  La ejecución se detuvo en la validación que exige una clave de producción distinta de la de pruebas. Resultado: `changed=0 failed=1`.
 ---
 
 ## Tabla de alcance (qué doy por hecho del ambiente)
@@ -92,9 +91,11 @@ Rotación con read -s: changed=1
    - En producción, `/opt/registro-prod` tiene permisos `0750` para impedir que otros usuarios del sistema (como `registro`) entren a ver o leer sus archivos.
 5. **Inspección sin exposición:** `inspeccionar.sh` reemplaza el valor de la clave por `********` antes de imprimir `registro.env`.
 6. **Revisión del historial de Git:**
-   - Borrar una clave en un commit nuevo no la elimina del historial anterior porque Git guarda cada instantánea pasada; si una clave real llegara a subirse, debe rotarse de inmediato.
-   - En la revisión del historial se detectó el commit `66526d6` (rama `integrar-taller-s7`), que agregó temporalmente una línea de prueba en `README.md` y fue eliminada en el commit siguiente `0b49466`. En la versión actual (`HEAD`), `git grep -n "REGISTRO_CLAVE=" HEAD` no contiene credenciales reales.
-   - **Verificación en Codespace (`git grep -n "REGISTRO_CLAVE=" HEAD`):** `[PEGAR SALIDA REAL DEL CODESPACE]`
+   - Durante la revisión se detectó que el commit `66526d6` (`Cambio de clave`), publicado en el repositorio público, contenía una clave real dentro de `README.md`. Aunque el commit siguiente (`0b49466`, `Delete CLAVE`) eliminó la línea del documento, la credencial permaneció en el historial de Git.
+   - Como medida correctiva, la clave expuesta fue reemplazada por una nueva. Posteriormente se configuraron las credenciales mediante los *Codespaces Secrets*: `REGISTRO_CLAVE` y `REGISTRO_CLAVE_PROD`, evitando escribir sus valores directamente en los archivos del proyecto.
+   - Se realizó una reescritura del historial con `git-filter-repo`, retirando las versiones históricas de `README.md` y restaurando su versión actual, sin la credencial expuesta. Se actualizaron mediante `--force-with-lease` las ramas `main` e `integrar-taller-s7` del repositorio personal.
+   - **Limitación encontrada:** el Pull Request #1 (`Integrar taller S7`), que fue fusionado antes de la limpieza, todavía muestra referencias a los commits originales, incluidos `66526d6` y `0b49466`. Por tanto, la limpieza de las ramas activas no garantiza la eliminación de todas las referencias históricas almacenadas por GitHub.
+   - **Aprendizaje:** eliminar una credencial de un archivo no basta para protegerla. Cuando una clave real se expone, debe reemplazarse inmediatamente y deben revisarse tanto el historial del repositorio como las referencias publicadas.
 
 ---
 
@@ -107,7 +108,19 @@ Rotación con read -s: changed=1
 - `PROVISION.md`, `VERIFICACION_AMBIENTES.md` y `README.md`: estructurar la documentación de alcance, datos sensibles, verificación de ambientes e instrucciones desde cero.
 
 ### Qué cambié o rechacé de lo que propuso
-- `[COMPLETAR: indica qué ajustaste, qué preguntaste para entender o qué descartaste]`
 
-### Qué verifiqué yo en un Codespace nuevo
-- `[COMPLETAR: qué comandos ejecutaste tú en un Codespace limpio, qué salidas obtuviste y cómo comprobaste que ambas apps funcionan y están aisladas]`
+- No acepté las propuestas sin comprobarlas. Cuando no entendía dónde debía realizar un cambio, pedí instrucciones paso a paso y revisé el archivo antes de modificarlo.
+- Ajusté `produccion.yml` para comprobar la existencia de la tabla de visitas en SQLite y no solamente la existencia del archivo de base de datos. Esto permitió evitar que una base de datos vacía se considerara correctamente inicializada.
+- Revisé la protección de las claves y utilicé variables de entorno y Codespaces Secrets en lugar de escribir credenciales reales en los archivos.
+- Ajusté `inspeccionar.sh` para ocultar el valor de la clave al mostrar la configuración.
+- Revisé los resultados de las pruebas y corregí la documentación para que reflejara las salidas reales obtenidas.
+
+### Qué verifiqué personalmente en Codespace
+
+- Ejecuté dos veces `ansible-playbook provisionar.yml` y comprobé que la segunda ejecución no produjo cambios (`changed=0`).
+- Ejecuté dos veces `ansible-playbook produccion.yml` y comprobé también su idempotencia (`changed=0`).
+- Ejecuté la prueba sin `REGISTRO_CLAVE` y comprobé que el playbook de pruebas se detuviera por falta del secreto.
+- Probé utilizar la misma clave para pruebas y producción y comprobé que la validación de `produccion.yml` rechazara esa configuración.
+- Revisé los permisos de los archivos de configuración, la separación de usuarios y directorios, las bases de datos y la salida protegida de `inspeccionar.sh`.
+- Comprobé las ramas y el historial de Git después de la reescritura y confirmé que las ramas `main` e `integrar-taller-s7` se actualizaron en mi repositorio personal.
+- Identifiqué que el Pull Request fusionado todavía conserva referencias a los commits originales y documenté esta limitación.
