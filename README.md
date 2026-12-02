@@ -30,8 +30,8 @@ echo "Producción: ${REGISTRO_CLAVE_PROD:+definida}"
 
 ### 3. Instalar Ansible (versión fijada)
 ```bash
-pip install -r requirements-infra.txt
-export PATH="$HOME/.local/bin:$PATH"
+python3 -m pip install -r requirements-infra.txt
+ansible --version
 ansible-playbook --version
 ```
 
@@ -57,29 +57,64 @@ ansible-playbook produccion.yml
 - Producción queda aislado con el usuario `registro-prod`, carpeta `/opt/registro-prod` (`0750`), puerto `5001` y base de datos vacía (sin visita de prueba).
 
 ### 6. Arrancar las dos aplicaciones
-Cada aplicación se ejecuta con su propio usuario de sistema y cargando su propio `registro.env`:
 
-- **App de pruebas (puerto `5000`) — Terminal 1:**
+Las aplicaciones se ejecutan con sus respectivos usuarios del sistema, cargando las variables de entorno de cada ambiente. Se inician en segundo plano y guardan sus registros en archivos `app.log`.
+
+- **App de pruebas (puerto `5000`):**
+
   ```bash
-  sudo runuser -u registro -- bash -c 'set -a; . /opt/registro/registro.env; set +a; cd /opt/registro; exec .venv/bin/python app.py'
-  ```
-- **App de producción (puerto `5001`) — Terminal 2:**
-  ```bash
-  sudo runuser -u registro-prod -- bash -c 'set -a; . /opt/registro-prod/registro.env; set +a; cd /opt/registro-prod; exec .venv/bin/python app.py'
+  ansible localhost -b -m shell -a "runuser -u registro -- bash -c 'set -a; source /opt/registro/registro.env; set +a; nohup /opt/registro/.venv/bin/python /opt/registro/app.py >/opt/registro/app.log 2>&1 & echo \$! >/opt/registro/app.pid'"
   ```
 
-En el Codespace, abre la pestaña **Ports**:
-- Puerto **5000** → ambiente de **pruebas** (incluye la visita inicial `'Prueba de aprovisionamiento'`).
-- Puerto **5001** → ambiente de **producción** (inicia vacío).
+- **App de producción (puerto `5001`):**
+
+  ```bash
+  ansible localhost -b -m shell -a "runuser -u registro-prod -- bash -c 'set -a; source /opt/registro-prod/registro.env; set +a; nohup /opt/registro-prod/.venv/bin/python /opt/registro-prod/app.py >/opt/registro-prod/app.log 2>&1 & echo \$! >/opt/registro-prod/app.pid'"
+  ```
+
+**Comprobar que responden:**
+
+```bash
+ansible localhost -b -m shell -a "curl -s -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5000/"
+ansible localhost -b -m shell -a "curl -s -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5001/"
+```
+
+Ambas deben responder `HTTP 200`.
+
+**Abrir las aplicaciones en el navegador:**
+
+1. En Codespaces, abre la pestaña **Ports**.
+2. Selecciona **Forward a Port** y agrega `5000`.
+3. Repite el procedimiento para `5001`.
+4. Abre la dirección que Codespaces genere para cada puerto.
+
+- Puerto `5000`: pruebas, incluye la visita inicial `Prueba de aprovisionamiento`.
+- Puerto `5001`: producción, comienza sin visitas de prueba.
+---
 
 ### 7. Comprobar el aislamiento entre pruebas y producción
-Puedes verificar que el usuario de pruebas (`registro`) **no** puede leer la clave ni la base de datos de producción:
-```bash
-sudo runuser -u registro -- test -r /opt/registro-prod/registro.env && echo "SÍ puede leer" || echo "NO: acceso denegado"
-sudo runuser -u registro -- sqlite3 /opt/registro-prod/registro.db "SELECT COUNT(*) FROM visitas;"
-```
-Debes ver `NO: acceso denegado` en el primer comando y `Error: unable to open database file` en el segundo.
 
+Puedes verificar que el usuario de pruebas (`registro`) **no puede leer las credenciales ni la base de datos de producción**. Ejecuta estas pruebas desde la terminal:
+
+**1. Comprobar que no puede leer las credenciales:**
+
+```bash
+ansible localhost -b -m shell -a "runuser -u registro -- test ! -r /opt/registro-prod/registro.env && echo 'Correcto: pruebas no puede leer las credenciales de producción' || echo 'Revisar permisos'"
+```
+
+**2. Comprobar que no puede leer la base de datos:**
+
+```bash
+ansible localhost -b -m shell -a "runuser -u registro -- test ! -r /opt/registro-prod/registro.db && echo 'Correcto: pruebas no puede leer la base de datos de producción' || echo 'Revisar permisos'"
+```
+
+**3. Comprobar que producción comienza sin visitas:**
+
+```bash
+ansible localhost -b -m shell -a "runuser -u registro-prod -- sqlite3 /opt/registro-prod/registro.db 'SELECT COUNT(*) FROM visitas;'"
+```
+
+El resultado esperado de la tercera prueba es `0`.
 ---
 
 ## Ejecución local rápida (solo desarrollo, Fase 2)
