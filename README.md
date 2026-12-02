@@ -58,38 +58,37 @@ ansible-playbook produccion.yml
 
 ### 6. Arrancar las dos aplicaciones
 
-Las aplicaciones se ejecutan con sus respectivos usuarios del sistema, cargando las variables de entorno de cada ambiente. Se inician en segundo plano y guardan sus registros en archivos `app.log`.
+Las aplicaciones deben ejecutarse en primer plano, cada una en su propia terminal de Codespaces. De esta manera podrás ver los mensajes de inicio de Flask y abrir cada aplicación desde el navegador.
 
-- **App de pruebas (puerto `5000`):**
-
-  ```bash
-  ansible localhost -b -m shell -a "runuser -u registro -- bash -c 'set -a; source /opt/registro/registro.env; set +a; nohup /opt/registro/.venv/bin/python /opt/registro/app.py >/opt/registro/app.log 2>&1 & echo \$! >/opt/registro/app.pid'"
-  ```
-
-- **App de producción (puerto `5001`):**
-
-  ```bash
-  ansible localhost -b -m shell -a "runuser -u registro-prod -- bash -c 'set -a; source /opt/registro-prod/registro.env; set +a; nohup /opt/registro-prod/.venv/bin/python /opt/registro-prod/app.py >/opt/registro-prod/app.log 2>&1 & echo \$! >/opt/registro-prod/app.pid'"
-  ```
-
-**Comprobar que responden:**
+**App de pruebas (puerto `5000`) — Terminal 1:**
 
 ```bash
-ansible localhost -b -m shell -a "curl -s -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5000/"
-ansible localhost -b -m shell -a "curl -s -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5001/"
+sudo runuser -u registro -- bash -c 'set -a; . /opt/registro/registro.env; set +a; cd /opt/registro; exec .venv/bin/python app.py'
 ```
 
-Ambas deben responder `HTTP 200`.
+**App de producción (puerto `5001`) — Terminal 2:**
 
-**Abrir las aplicaciones en el navegador:**
+```bash
+sudo runuser -u registro-prod -- bash -c 'set -a; . /opt/registro-prod/registro.env; set +a; cd /opt/registro-prod; exec .venv/bin/python app.py'
+```
 
-1. En Codespaces, abre la pestaña **Ports**.
-2. Selecciona **Forward a Port** y agrega `5000`.
-3. Repite el procedimiento para `5001`.
-4. Abre la dirección que Codespaces genere para cada puerto.
+**Abrir las aplicaciones:**
 
-- Puerto `5000`: pruebas, incluye la visita inicial `Prueba de aprovisionamiento`.
-- Puerto `5001`: producción, comienza sin visitas de prueba.
+1. Espera a que Flask muestre el mensaje `Running on`.
+2. Codespaces puede mostrar la opción **Open in Browser** para abrir el puerto correspondiente.
+3. También puedes abrir la pestaña **Ports** y seleccionar el enlace del puerto `5000` o `5001`.
+4. Si el puerto no aparece automáticamente, utiliza **Forward a Port** para agregarlo.
+
+- Puerto `5000`: ambiente de pruebas, incluye la visita inicial `Prueba de aprovisionamiento`.
+- Puerto `5001`: ambiente de producción, comienza sin visitas de prueba.
+
+**Cómo detener las aplicaciones:**
+
+- En la terminal donde se ejecuta cada aplicación, presiona `Ctrl + C`.
+- Esto detiene únicamente el servidor de esa terminal.
+- Para volver a iniciarlo, ejecuta nuevamente su comando cuando el puerto esté libre.
+
+No ejecutes dos veces el comando de una misma aplicación mientras su servidor siga funcionando. Si aparece `Address already in use`, verifica si ya existe un proceso utilizando ese puerto antes de intentar iniciarlo nuevamente.
 ---
 
 ### 7. Comprobar el aislamiento entre pruebas y producción
